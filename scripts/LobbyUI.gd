@@ -52,7 +52,6 @@ func _ready() -> void:
 
 	var rv := $Right/V
 	var std_btn: Button = rv.get_node("ModeRow/StandardBtn")
-	var pkr_btn: Button = rv.get_node("ModeRow/ParkourBtn")
 	var inf_btn: Button = rv.get_node("ModeRow/InfectionBtn")
 	var tag_btn: Button = rv.get_node("ModeRow/TagBtn")
 	var rscroll := ScrollContainer.new()
@@ -67,6 +66,7 @@ func _ready() -> void:
 	NetworkManager.peer_joined.connect(func(_id): _refresh())
 	NetworkManager.peer_left.connect(func(_id): _refresh())
 	GameStateSync.lobby_settings.connect(_on_lobby_settings)
+	GameManager.phase_changed.connect(_on_phase_changed)
 
 	_timer_slider.min_value = GameManager.MIN_ROUND_MINUTES
 	_timer_slider.max_value = 10
@@ -93,9 +93,9 @@ func _ready() -> void:
 	for b in _weapon_grid.get_children():
 		_host_controls.append(b)
 
-	var mode_btns: Array[Button] = [std_btn, pkr_btn, inf_btn, tag_btn]
+	var mode_btns: Array[Button] = [std_btn, inf_btn, tag_btn]
 	var mode_vals: Array[int] = [
-		GameManager.Mode.STANDARD, GameManager.Mode.PARKOUR,
+		GameManager.Mode.STANDARD,
 		GameManager.Mode.INFECTION, GameManager.Mode.TAG]
 	for i in mode_btns.size():
 		var btn := mode_btns[i]
@@ -125,6 +125,13 @@ func _ready() -> void:
 		GameManager.save_settings()
 		if NetworkManager._in_room:
 			GameStateSync.push_lobby_settings())
+
+
+func _on_phase_changed(new_phase: int, _old: int) -> void:
+	# Fun mode resets to off each round (GameManager.return_to_lobby) — reflect
+	# that in the toggle whenever we land back in the lobby.
+	if new_phase == GameManager.Phase.LOBBY:
+		_highlight_fun(GameManager.fun_mode)
 
 
 func _process(delta: float) -> void:
@@ -378,31 +385,6 @@ func _build_settings_section() -> void:
 	v.add_child(kill_row)
 	_host_controls.append_array(_kill_btns)
 
-	# Match — parkour difficulty
-	var diff_row := HBoxContainer.new()
-	diff_row.add_theme_constant_override("separation", 4)
-	_add_row_label(diff_row, "PARKOUR")
-	var _diff_btns: Array[Button] = []
-	var diff_names := ["EASY", "NORMAL", "HARD"]
-	for d in 3:
-		var b := Button.new()
-		b.text = diff_names[d]
-		b.toggle_mode = true
-		b.button_pressed = (GameManager.parkour_difficulty == d)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var dd: int = d
-		b.pressed.connect(func():
-			GameManager.parkour_difficulty = dd
-			GameManager.save_settings()
-			for i in _diff_btns.size():
-				_diff_btns[i].button_pressed = (GameManager.parkour_difficulty == i)
-				_apply_sel_style(_diff_btns[i], _diff_btns[i].button_pressed))
-		diff_row.add_child(b)
-		_diff_btns.append(b)
-		_apply_sel_style(b, b.button_pressed)
-	v.add_child(diff_row)
-	_host_controls.append_array(_diff_btns)
-
 	# Debug toggle
 	var dbg_row := HBoxContainer.new()
 	dbg_row.add_theme_constant_override("separation", 4)
@@ -514,8 +496,6 @@ func _on_lobby_settings(settings: Dictionary) -> void:
 	if settings.has("mode"):
 		GameManager.game_mode = int(settings["mode"])
 		_highlight_mode(GameManager.game_mode)
-	if settings.has("pdiff"):
-		GameManager.parkour_difficulty = int(settings["pdiff"])
 	if settings.has("fun"):
 		GameManager.fun_mode = bool(settings["fun"])
 		_highlight_fun(GameManager.fun_mode)
@@ -524,7 +504,6 @@ func _on_lobby_settings(settings: Dictionary) -> void:
 func _highlight_mode(mode_val: int) -> void:
 	var names := {
 		GameManager.Mode.STANDARD: "StandardBtn",
-		GameManager.Mode.PARKOUR: "ParkourBtn",
 		GameManager.Mode.INFECTION: "InfectionBtn",
 		GameManager.Mode.TAG: "TagBtn",
 	}
