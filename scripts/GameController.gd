@@ -16,7 +16,6 @@ const MAP_SCENES := {
 	"School":    "res://scenes/maps/School.tscn",
 	"Cave":      "res://scenes/maps/Cave.tscn",
 	"Lab":       "res://scenes/maps/Lab.tscn",
-	"ParkourVoid": "res://scenes/maps/ParkourVoid.tscn",
 }
 
 const SHADOW_COUNT  := 2    # shadow entities per match
@@ -46,8 +45,6 @@ var _hunter_audio: Node
 var _capture_detector: Node
 var _pickups: Node
 var _objectives: Node      # ObjectiveController (generators)
-var _parkour: Node         # ParkourCourse (parkour mode)
-var _parkour_lives: Dictionary = {}
 var _horrors: Array = []   # shadow entities + mirages
 var _active := false
 var _obj_shown := -1       # last objective count pushed to the HUD
@@ -78,11 +75,7 @@ func _on_phase_changed(new_phase: int, _old: int) -> void:
 func _on_hunting_started() -> void:
 	if _active:
 		return   # already set up (host fires both phase_changed and hunting_started)
-	# Parkour always uses its own clean white void room, ignoring the map pick.
-	if GameManager.game_mode == GameManager.Mode.PARKOUR:
-		_load_map("ParkourVoid")
-	else:
-		_load_map(GameManager.selected_map)
+	_load_map(GameManager.selected_map)
 	var role := GameManager.get_local_role()
 	_spawner.spawn_local(role)
 	for peer_id in NetworkManager.get_peer_ids():
@@ -94,16 +87,13 @@ func _on_hunting_started() -> void:
 	_ghost.setup(_spawner, _proximity, _hunted_audio, _hunter_audio)
 	_revive.setup(_spawner)
 	_position_sync.set_hunter_audio(_hunter_audio)
-	if GameManager.game_mode == GameManager.Mode.PARKOUR:
-		_spawn_parkour()
-	else:
-		_spawn_pickups()
-		_spawn_horrors()
-		_spawn_lockers()
-		# Fun/endless mode removes the generator escape so the match never "ends"
-		# early — everyone just keeps playing until the round timer runs out.
-		if not GameManager.fun_mode:
-			_spawn_objectives()
+	_spawn_pickups()
+	_spawn_horrors()
+	_spawn_lockers()
+	# Fun/endless mode removes the generator escape so the match never "ends"
+	# early — everyone just keeps playing until the round timer runs out.
+	if not GameManager.fun_mode:
+		_spawn_objectives()
 	_scan_timer = SCAN_INTERVAL
 	_obj_shown = -1
 	_active = true
@@ -123,46 +113,6 @@ func _spawn_pickups() -> void:
 	_pickups = preload("res://scripts/PickupManager.gd").new()
 	_map_root.add_child(_pickups)
 	_pickups.setup(_spawner, _arena_bound())
-
-
-func _spawn_parkour() -> void:
-	_parkour = preload("res://scripts/ParkourCourse.gd").new()
-	_map_root.add_child(_parkour)
-	_parkour.setup(_spawner, randi())
-	_parkour.player_fell.connect(_on_parkour_fall)
-	_parkour.course_finished.connect(_on_parkour_finish)
-	_parkour_lives.clear()
-	for pid in NetworkManager.get_peer_ids():
-		_parkour_lives[pid] = GameManager.gen_count
-
-	# Put everyone on the starting platform; nudge hunters back so they chase.
-	var start: Vector3 = _parkour.get_start_pos()
-	if _spawner.local_player and is_instance_valid(_spawner.local_player):
-		var lp = _spawner.local_player
-		var off := Vector3(0, 0, 2.0) if lp.role == GameManager.Role.HUNTER else Vector3.ZERO
-		lp.global_position = start + off
-		lp.velocity = Vector3.ZERO
-	for pid in _spawner.remotes:
-		var rp = _spawner.remotes[pid]
-		if is_instance_valid(rp):
-			var jitter := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-0.5, 2.0))
-			rp.global_position = start + jitter
-
-
-func _on_parkour_fall(pid: int) -> void:
-	if not _parkour_lives.has(pid):
-		return
-	_parkour_lives[pid] -= 1
-	if _hunting_ui and _hunting_ui.has_method("show_pickup_effect"):
-		_hunting_ui.show_pickup_effect("FELL — %d LIVES LEFT" % _parkour_lives[pid], false)
-	if _parkour_lives[pid] <= 0:
-		GameManager.capture_player(pid, -1)
-
-
-func _on_parkour_finish(pid: int) -> void:
-	if _hunting_ui and _hunting_ui.has_method("show_pickup_effect"):
-		_hunting_ui.show_pickup_effect("COURSE COMPLETE!", true)
-	GameManager.end_game("escaped")
 
 
 ## Generators the hiders power up to escape (their win condition).
@@ -550,8 +500,6 @@ func _teardown() -> void:
 		_hunted_audio.stop()
 	_pickups = null
 	_objectives = null
-	_parkour = null
-	_parkour_lives.clear()
 	_horrors.clear()
 	_hunting_ui = null
 	for c in _map_root.get_children():

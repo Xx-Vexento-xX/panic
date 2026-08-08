@@ -16,10 +16,9 @@ signal player_revived(peer_id: int)
 enum Phase { LOBBY, COUNTDOWN, HUNTING, END }
 enum Role  { HUNTER, HUNTED, GHOST }
 ## STANDARD  — hiders power generators to escape; captured hiders become ghosts.
-## PARKOUR   — race the course in the white void.
 ## INFECTION — captured hiders turn into hunters until everyone is infected.
 ## TAG       — tagging swaps roles: the tagger becomes a runner, the tagged the hunter.
-enum Mode  { STANDARD, PARKOUR, INFECTION, TAG }
+enum Mode  { STANDARD, INFECTION, TAG }
 
 var game_mode: int = Mode.STANDARD
 
@@ -64,7 +63,6 @@ var debug_overlay: bool = false
 var killer_count: int = 1
 var gen_count: int = 6
 var gen_required: int = 5
-var parkour_difficulty: int = 1   # 0=Easy, 1=Normal, 2=Hard
 
 ## Set to true in the Godot editor (or from the console) to silence all
 ## jumpscares during development — won't get committed by accident.
@@ -109,7 +107,6 @@ func load_settings() -> void:
 		settings_fog         = float(cfg.get_value("video",    "fog",         1.0))
 		debug_overlay        = bool(cfg.get_value("debug",     "overlay",     false))
 		killer_count         = int(cfg.get_value("match",      "killers",     1))
-		parkour_difficulty   = int(cfg.get_value("match",      "parkour_diff", 1))
 		fun_mode             = bool(cfg.get_value("match",     "fun_mode",    false))
 	AudioManager.set_master_volume(settings_master)
 
@@ -120,7 +117,6 @@ func save_settings() -> void:
 	cfg.set_value("video",    "fog",         settings_fog)
 	cfg.set_value("debug",    "overlay",     debug_overlay)
 	cfg.set_value("match",    "killers",     killer_count)
-	cfg.set_value("match",    "parkour_diff", parkour_difficulty)
 	cfg.set_value("match",    "fun_mode",    fun_mode)
 	cfg.save(SETTINGS_PATH)
 
@@ -215,6 +211,10 @@ func return_to_lobby() -> void:
 	roles.clear()
 	capture_times.clear()
 	capture_counts.clear()
+	# Fun mode is a per-round toggle, not a standing preference — reset it so
+	# each new match defaults back to the normal win conditions.
+	fun_mode = false
+	save_settings()
 	force_phase(Phase.LOBBY)
 
 func _enter_phase(phase: int) -> void:
