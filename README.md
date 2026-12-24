@@ -106,6 +106,6 @@ panic/
 
 See [CREDITS.md](CREDITS.md) for full asset attribution.
 
-**Developer:** Sarvin (@DaEpickid540)  
+**Developer:** Sarvin (@Xx-Vexento-xX)  
 **Engine:** [Godot 4.6.3](https://godotengine.org) (MIT)  
 **Multiplayer:** [Firebase](https://firebase.google.com) Realtime Database

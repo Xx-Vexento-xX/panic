@@ -101,4 +101,4 @@ This game was built with free and open-source assets from the incredible indie g
 
 **Last Updated:** June 2026  
 **Game Title:** Panic: Arena  
-**Developer:** Sarvin (@DaEpickid540)
+**Developer:** Sarvin (@Xx-Vexento-xX)
